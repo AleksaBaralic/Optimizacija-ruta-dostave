@@ -55,9 +55,27 @@ print("=" * 72)
 print(f"Profil vozila:      {mat['profil']}")
 print(f"Resenje izvodljivo: {'DA' if best.is_feasible() else 'NE'}")
 print(f"Ukupna distanca:    {best.distance() / 1000:.2f} km\n")
-for k, r in enumerate(best.routes(), start=1):
+# Rute GA se nazivaju i redjaju kao vozila u OptimoRoute-u (ista boja = najvise zajednickih
+# kupaca), da bi brojevi i boje bili isti u ispisu, u tabelama i na mapama.
+optimo = [(ime, {id_u_lokaciju[i] for i in r["redosled"]})
+          for ime, r in konf["optimoroute_scenario1"].items()]
+rute = list(best.routes())
+parovi = sorted(((len(set(r.visits()) & sk), i, j) for i, r in enumerate(rute)
+                 for j, (_, sk) in enumerate(optimo)), reverse=True)
+dodela, zauzeto = {}, set()
+for _, i, j in parovi:
+    if i not in dodela and j not in zauzeto:
+        dodela[i] = j
+        zauzeto.add(j)
+for i in range(len(rute)):
+    if i not in dodela:
+        dodela[i] = min(set(range(len(rute))) - zauzeto)
+        zauzeto.add(dodela[i])
+rute = [rute[i] for i in sorted(dodela, key=dodela.get)]
+
+for k, r in enumerate(rute):
     t = r.duration()
-    print(f"Vozilo {k}: {len(r.visits())} kupaca, {r.distance() / 1000:.2f} km, "
+    print(f"{optimo[k][0] if k < len(optimo) else f'Vozilo {k + 1}'}: {len(r.visits())} kupaca, {r.distance() / 1000:.2f} km, "
           f"polazak {sat(konf, r.start_time())}, povratak {sat(konf, r.end_time())}, "
           f"trajanje {t // 3600} h {t % 3600 // 60:02d} min, "
           f"cekanje {r.wait_duration() // 60} min")
@@ -90,8 +108,8 @@ print(f"Razlika:                  {uk - ga_km:+.2f} km ({(uk - ga_km) / uk * 100
 REZULTATI.mkdir(parents=True, exist_ok=True)
 with open(REZULTATI / "resenje_ga.json", "w", encoding="utf-8") as f:
     json.dump({"distanca_km": round(ga_km, 2),
-               "rute": [list(r.visits()) for r in best.routes()],
-               "km_po_ruti": [round(r.distance() / 1000, 2) for r in best.routes()]},
+               "rute": [list(r.visits()) for r in rute],
+               "km_po_ruti": [round(r.distance() / 1000, 2) for r in rute]},
               f, indent=1)
 with open(REZULTATI / "resenje_ga.txt", "w", encoding="utf-8") as f:
     f.write(IZLAZ.getvalue())
